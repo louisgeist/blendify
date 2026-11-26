@@ -30,6 +30,9 @@ from overlay import frosted_panel, fit_box
 
 FONT = "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman.ttf"
 FONT_BOLD = "/usr/share/fonts/truetype/msttcorefonts/Times_New_Roman_Bold.ttf"
+if not osp.exists(FONT):  # hecate has no msttcorefonts; Liberation Serif is metric-compatible
+    FONT = "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"
+    FONT_BOLD = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 
 
 def prepare_legends(shot, size, fps, saturation=1.0):
@@ -83,7 +86,11 @@ def prepare_title(shot, size, fps):
     if not spec:
         return None
     from compose_title import load_title
-    return {"art": load_title(spec["path"], size[0]),
+    # Optional "width" (fraction of the frame width) lets a denser card -- the
+    # release closing card with authors and logos -- be drawn larger than the
+    # default TITLE_WIDTH without touching the opening card.
+    kwargs = {"title_width": float(spec["width"])} if "width" in spec else {}
+    return {"art": load_title(spec["path"], size[0], **kwargs),
             "start": int(spec["start"]),
             "fade": max(int(round(spec.get("fade_in", 1.0) * fps)), 1),
             # `hold` absent means hold to the end of the shot, which is what a
@@ -201,6 +208,11 @@ def main():
         shot["files"] = sorted(glob.glob(osp.join(shot["frames"], "*.png")))
         if not shot["files"]:
             raise SystemExit(f"no frames in {shot['frames']}")
+        # Optional "hold_end" (seconds): freeze the shot's last frame, e.g. to
+        # leave time to read a closing card.
+        if shot.get("hold_end"):
+            shot["files"] += [shot["files"][-1]] * int(round(
+                float(shot["hold_end"]) * args.fps))
     probe = Image.open(shots[0]["files"][0])
     size = (args.width, int(round(args.width * probe.height / probe.width))) \
         if args.width else probe.size
